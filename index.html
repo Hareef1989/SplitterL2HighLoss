@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>แปลงข้อความ Splitter L2 High Loss</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f4f6fb;--card:#fff;--tx:#1b2433;--mut:#64708a;--bd:#d8deea;--pri:#2563eb;--ok:#16a34a;--out:#eef4ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1420;--card:#18202f;--tx:#e8edf7;--mut:#94a0b8;--bd:#2a3550;--pri:#5b8cff;--ok:#4ade80;--out:#1b2a4a}}
+:root[data-theme="dark"]{--bg:#0f1420;--card:#18202f;--tx:#e8edf7;--mut:#94a0b8;--bd:#2a3550;--pri:#5b8cff;--ok:#4ade80;--out:#1b2a4a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Noto Sans Thai",system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.3rem;margin:0 0 4px}
+.sub{color:var(--mut);font-size:.9rem;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:600;font-size:.9rem;margin-bottom:6px}
+textarea{width:100%;min-height:130px;border:1px solid var(--bd);border-radius:10px;padding:10px;font:inherit;font-size:.85rem;background:var(--bg);color:var(--tx);resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:10px}
+input[type=number],input[type=text]{border:1px solid var(--bd);border-radius:8px;padding:8px 10px;font:inherit;background:var(--bg);color:var(--tx);width:130px}
+input[type=text]{width:190px}
+button{border:0;border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--pri);color:#fff}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button.ok{background:var(--ok)}
+.item{background:var(--out);border-radius:10px;padding:10px 12px;margin-top:8px;display:flex;gap:10px;align-items:flex-start}
+.item code{flex:1;word-break:break-all;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
+.item button{padding:6px 12px;font-size:.8rem;white-space:nowrap}
+.err{color:#dc2626;font-size:.85rem;margin-top:8px}
+.hint{color:var(--mut);font-size:.8rem;margin-top:8px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>แปลงข้อความ Splitter L2 High Loss</h1>
+  <p class="sub">วางข้อมูลจาก Excel (คัดลอกทั้งแถว) ระบบแปลงให้อัตโนมัติทันที รองรับหลายแถว</p>
+
+  <div class="card">
+    <label for="inp">วางข้อมูลที่นี่</label>
+    <textarea id="inp" placeholder="8882791737&#9;-26.3799991607666&#9;6&#9;6&#9;100&#9;9903_070_00/05_SP0505_4006960&#9;6.023812, 101.911177&#9;9903_070"></textarea>
+    <div class="row">
+      <div><label for="pre">ข้อความนำหน้า</label><input type="text" id="pre" value="3BB_Splitter L2 High Loss"></div>
+      <div><label for="off">ปรับค่า Rx (+/- dB)</label><input type="number" id="off" value="0" step="0.01"></div>
+      <button class="sec" id="clr">ล้าง</button>
+    </div>
+    <div class="hint">ลำดับคอลัมน์: เลขงาน | Rx | impact | – | – | รหัส Splitter | พิกัด | –  (คั่นด้วย Tab)</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <strong>ผลลัพธ์ <span id="cnt" style="color:var(--mut);font-weight:400"></span></strong>
+      <button class="ok" id="all">คัดลอกทั้งหมด</button>
+    </div>
+    <div id="out"></div>
+    <div id="err" class="err"></div>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function parseRow(line){
+  let c=line.split("\t").map(s=>s.trim());
+  if(c.length<7){ // fallback: split by 2+ spaces
+    c=line.trim().split(/\s{2,}/).map(s=>s.trim());
+  }
+  if(c.length<7) return null;
+  const rx=parseFloat(c[1]);
+  if(isNaN(rx)) return null;
+  return {job:c[0],rx,impact:c[2],site:c[5],coord:c[6].replace(/\s*,\s*/,", ")};
+}
+function fmt(r){
+  const off=parseFloat($("off").value)||0;
+  const rx=(r.rx+off).toFixed(2);
+  return `${$("pre").value.trim()} ${r.site}(${r.coord})(impact ${r.impact})Ref.[Rx ${rx} dBm],${r.job}`;
+}
+let lines=[];
+function run(){
+  const rows=$("inp").value.split(/\r?\n/).filter(l=>l.trim());
+  const out=$("out");out.innerHTML="";lines=[];let bad=0;
+  rows.forEach(l=>{
+    const r=parseRow(l);
+    if(!r){bad++;return}
+    const t=fmt(r);lines.push(t);
+    const d=document.createElement("div");d.className="item";
+    const c=document.createElement("code");c.textContent=t;
+    const b=document.createElement("button");b.textContent="คัดลอก";
+    b.onclick=()=>copy(t,b);
+    d.append(c,b);out.append(d);
+  });
+  $("cnt").textContent=lines.length?`(${lines.length} รายการ)`:"";
+  $("err").textContent=bad?`อ่านไม่ได้ ${bad} แถว — ตรวจสอบว่าคัดลอกครบทุกคอลัมน์`:"";
+}
+async function copy(t,btn){
+  const old=btn.textContent;
+  try{await navigator.clipboard.writeText(t)}catch(e){
+    const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();
+    try{document.execCommand("copy")}catch(_){}a.remove();
+  }
+  btn.textContent="คัดลอกแล้ว ✓";setTimeout(()=>btn.textContent=old,1200);
+}
+["inp","pre","off"].forEach(i=>$(i).addEventListener("input",run));
+$("all").onclick=e=>lines.length&&copy(lines.join("\n"),e.target);
+$("clr").onclick=()=>{$("inp").value="";run()};
+run();
+</script>
+</body>
+</html>
